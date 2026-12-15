@@ -48,8 +48,11 @@ EXPERIMENT_DIR = None           # folder of the current experiment (set by new_e
 DATA_DIR = None                 # EXPERIMENT_DIR / "runs"
 FIG_DIR = None                  # EXPERIMENT_DIR / "figures"
 
-if str(HOI_ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(HOI_ROOT / "src"))
+_SRC = HOI_ROOT / "src"
+if not (_SRC / "camera_control.py").exists():   # fresh clone / other PC: use the copy kept in this repo
+    _SRC = pathlib.Path(__file__).resolve().parent / "hoi_src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
 
 SATURATION_ADU = 65000          # 16-bit ADC; flag pixels at or above this
 MAX_GAIN = 9000                 # emICCD gain safety limit (never exceed)

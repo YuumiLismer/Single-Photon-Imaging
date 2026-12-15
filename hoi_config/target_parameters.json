@@ -1,0 +1,83 @@
+{
+  "_comment": "Endpoint camera/acquisition parameters for heralded single-photon imaging on the PI-MAX4 emICCD. These are targets to ramp up to, not starting values -- see staged plan (project memory) for the safety ramp. Sourced from Cameron_Andrew.pdf Sec 3.4 (pp.80-84) and Xu thesis Ch.4 (pp.33-35), both in this folder.",
+
+  "trigger": {
+    "idler_max_source_rate_khz": 200,
+    "camera_trigger_ceiling_khz": 20,
+    "idler_target_singles_khz": 15,
+    "note": "Cameron p.80: idler source produces up to 200 kHz but the camera trigger electronics cap at 20 kHz; laser pump power is tuned down so idler singles sit at ~15 kHz, safely under the ceiling.",
+    "trigger_source_realtime": "External",
+    "trigger_threshold_v": 0.5,
+    "trigger_threshold_note": "Xu p.33: 0.5 V records the single-photon herald pulse correctly; the factory default 1.5 V (or anything >1 V) is too high and the pulse is never recognized.",
+    "trigger_determination": "Rising Edge",
+    "trigger_response": "Readout Per Trigger",
+    "trigger_termination": "Fifty Ohms"
+  },
+
+  "gate_and_delay": {
+    "final_gate_width_ns": 3,
+    "note": "Gate width = coincidence window; final value matches the 3 ns coincidence window used for single-photon tomography (Cameron p.103).",
+    "fiber_delay_m": 30,
+    "fiber_delay_ns_approx": 144,
+    "delay_finding_method": "halving ladder",
+    "delay_finding_procedure": [
+      "Start with a wide gate width (e.g. 100 ns) so the delay only needs to be known roughly.",
+      "Scan the electronic delay at that gate width until a 2D Gaussian beam profile appears in the image -- this pins the true delay to within the current gate width.",
+      "Halve the gate width (100 -> 50 -> 25 -> ... ns) and re-scan delay in a narrower window around the last known-good value.",
+      "Repeat until the gate width reaches the target 3 ns."
+    ],
+    "delay_finding_source": "Cameron p.102-103"
+  },
+
+  "exposure_and_gain": {
+    "emiccd_gain_final": 9000,
+    "exposure_per_frame_ms_final": 2000,
+    "exposure_per_frame_ms_quick_check": 200,
+    "on_ccd_accumulations_final": 50000,
+    "frames_summed_in_post": 20,
+    "note": "Cameron p.103-104: 2000 exposures/frame, gain 9000, 20 frames summed in post gave the largest contrast at their trigger rate. Xu p.34 independently arrives at gain 9000 / exposure 2000 / accumulation 50000 as the combination giving high SNR; quick parameter-optimization checks use exposure=200 (10x faster) with Frames to Save = 1.",
+    "valid_single_photon_power_range_counts": [10000, 20000],
+    "quantum_efficiency_pct": 25
+  },
+
+  "roi": {
+    "width_px": 150,
+    "height_px": 150,
+    "full_sensor_px": [1024, 1024],
+    "pixel_size_um": 13,
+    "note": "Xu p.34: restricting to the ~150x150 px region the beam actually occupies avoids pixel-to-pixel sensitivity variation elsewhere on the sensor and reduces accumulated noise."
+  },
+
+  "cooling": {
+    "setpoint_c": -20,
+    "note": "Cameron p.104: air-cooling to -20 C minimizes dark counts; liquid cooling would allow further reduction but wasn't implemented. TEC has no explicit on/off -- see pimax4-camera-gotchas memory: wait for 'Sensor Temperature Status' == Locked (15-30 min) before trusting dark-count data, do not just check the setpoint was written."
+  },
+
+  "postprocessing": {
+    "method": "Wiener filter, two-pass, on a 9x9-pixel-binned background/noise frame",
+    "procedure": [
+      "Acquire a background/noise frame with identical camera settings to the signal frame, but with the signal beam physically blocked.",
+      "Apply a Wiener filter to the noise frame using a 9x9 pixel binning unit (binning = summing neighbouring pixels' counts into each center pixel to smooth and raise SNR).",
+      "Subtract that filtered noise frame from BOTH the original signal frame and the original noise frame.",
+      "Apply a second Wiener filter pass to each of the two resulting (signal-minus-filtered-noise, noise-minus-filtered-noise) frames.",
+      "Compute SNR = mean(signal_frame - noise_frame) / sqrt(noise_counts) before and after filtering to quantify the improvement.",
+      "Apply a non-linear (Gaussian-relation) color scale to the final image to separate bright signal from dark background visually.",
+      "Divide the signal image by a Gaussian to remove the incident beam's own Gaussian intensity envelope, isolating the feature of interest."
+    ],
+    "snr_formula": "SNR = Signal / sqrt(Noise), where Signal = mean(signal_frame) - mean(noise_frame)",
+    "source": "Xu p.34-35 (Sec 4.4); background subtraction pixel-by-pixel also independently described in Cameron p.104 for hot-pixel handling."
+  },
+
+  "background_subtraction": {
+    "method": "pixel-by-pixel, matched conditions",
+    "note": "Cameron p.104: take a background image with the SAME acquisition parameters as the signal image, with the signal beam blocked. Re-take the background any time the source power or idler trigger rate drifts, so signal and background always share the same effective trigger rate. Subtract pixel-by-pixel (this is what corrects for consistently 'hot' pixels, not a uniform offset)."
+  },
+
+  "known_hardware_notes": {
+    "camera_model": "Princeton Instruments PI-MAX4: 1024B/EM emICCD",
+    "serial_number": "09343716",
+    "interface": "Gigabit Ethernet",
+    "sdk": "PICam (via pylablib PrincetonInstruments.PicamCamera), no LightField needed for control",
+    "see_also": "pimax4-camera-gotchas project memory for pylablib-specific bugs/workarounds (Pulse-type gate parameters need raw PICam calls, PicamError 20/27 timing races, trigger threshold must match the real pulse amplitude, etc.)"
+  }
+}
